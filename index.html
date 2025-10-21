@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>The Holy Qur'an | القرآن الكريم</title>
+  <link href="https://fonts.googleapis.com/css2?family=Scheherazade+New&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: "Scheherazade New", serif;
+      background: #f5f5f7;
+      margin: 0;
+      padding: 0;
+      color: #222;
+      text-align: center;
+    }
+    header {
+      background: linear-gradient(90deg, #0a3d62, #1e3799);
+      color: #fff;
+      padding: 25px 10px;
+      font-size: 30px;
+      font-weight: bold;
+      box-shadow: 0 3px 6px rgba(0,0,0,0.3);
+    }
+    #controls {
+      margin: 15px;
+    }
+    #controls button {
+      background: #1e3799;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 16px;
+      font-size: 16px;
+      margin: 0 5px;
+      cursor: pointer;
+      transition: 0.3s;
+    }
+    #controls button:hover { background: #4a69bd; }
+    #search-bar { margin: 10px auto; max-width: 600px; }
+    #search-bar input {
+      width: 100%; padding: 10px; font-size: 16px;
+      border-radius: 8px; border: 2px solid #ccc;
+    }
+    #surah-list {
+      display: flex; flex-wrap: wrap; justify-content: center;
+      gap: 8px; padding: 12px; max-height: 220px; overflow-y: auto;
+      background: #fff; border-radius: 10px; margin: 10px auto;
+      max-width: 90%; box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+    }
+    #surah-list button {
+      background: #2e86de; color: white; border: none;
+      border-radius: 8px; padding: 8px 12px; font-size: 14px;
+      cursor: pointer; transition: 0.3s;
+    }
+    #surah-list button:hover { background: #54a0ff; }
+    #content, #allah-names {
+      max-width: 900px; margin: 20px auto; background: #fff;
+      border-radius: 12px; padding: 25px; text-align: justify;
+      line-height: 1.8; box-shadow: 0 0 12px rgba(0,0,0,0.1);
+      position: relative;
+    }
+    .ayah {
+      margin-bottom: 16px; border-bottom: 1px solid #eee;
+      padding-bottom: 10px; transition: background 0.3s;
+    }
+    .ayah.active { background: #fff3cd; }
+    .arabic {
+      font-size: 28px; direction: rtl; text-align: right;
+      margin-bottom: 5px; color: #000;
+    }
+    .english {
+      font-size: 18px; direction: ltr; text-align: left;
+      color: #444; display: none;
+    }
+    footer {
+      text-align:center; margin:20px 0; font-size:16px; color:#555;
+    }
+    #audioControls {
+      margin: 15px 0;
+    }
+    #audioControls button {
+      margin: 0 5px; padding: 8px 12px; font-size: 14px;
+      border-radius: 6px; border: none; cursor: pointer;
+      background: #1e3799; color: #fff; transition: 0.3s;
+    }
+    #audioControls button:hover { background: #4a69bd; }
+  </style>
+</head>
+<body>
+
+<header>القرآن الكريم | The Holy Qur'an</header>
+
+<div id="controls">
+  <button id="arabicBtn">Arabic Mode</button>
+  <button id="englishBtn">English Mode</button>
+  <button id="allahNamesBtn">Allah Names</button>
+</div>
+
+<div id="search-bar">
+  <input type="text" id="search" placeholder="Search Surah by Arabic or English name...">
+</div>
+
+<div id="surah-list">Loading surahs...</div>
+
+<div id="audioControls">
+  <button id="playArabicAudio">Play Arabic</button>
+  <button id="pauseArabicAudio">Pause Arabic</button>
+  <button id="playEnglishAudio">Play English</button>
+  <button id="pauseEnglishAudio">Pause English</button>
+</div>
+
+<div id="content">Select a surah to begin reading.</div>
+<div id="allah-names" style="display:none;">Loading Allah Names...</div>
+
+<footer>💖 Made with love by Joud | 2025</footer>
+
+<script>
+const content = document.getElementById("content");
+const surahList = document.getElementById("surah-list");
+const arabicBtn = document.getElementById("arabicBtn");
+const englishBtn = document.getElementById("englishBtn");
+const searchInput = document.getElementById("search");
+const allahNamesBtn = document.getElementById("allahNamesBtn");
+const allahNamesContainer = document.getElementById("allah-names");
+
+const playArabicBtn = document.getElementById("playArabicAudio");
+const pauseArabicBtn = document.getElementById("pauseArabicAudio");
+const playEnglishBtn = document.getElementById("playEnglishAudio");
+const pauseEnglishBtn = document.getElementById("pauseEnglishAudio");
+
+let currentMode = "arabic";
+let currentSurah = null;
+let ttsUtterance = null;
+let arabicAudio = new Audio();
+let englishPaused = false;
+let allSurahs = [];
+let currentAyahIndex = 0;
+let highlightInterval = null;
+
+// Load Surahs
+fetch("https://api.alquran.cloud/v1/surah")
+  .then(res => res.json())
+  .then(data => {
+    allSurahs = data.data;
+    displaySurahButtons(allSurahs);
+  });
+
+function displaySurahButtons(surahs){
+  surahList.innerHTML = "";
+  surahs.forEach(s => {
+    const btn = document.createElement("button");
+    btn.textContent = `${s.englishName} (${s.name})`;
+    btn.onclick = () => loadSurah(s.number);
+    surahList.appendChild(btn);
+  });
+}
+
+searchInput.addEventListener("input", e => {
+  const q = e.target.value.toLowerCase();
+  displaySurahButtons(allSurahs.filter(s =>
+    s.englishName.toLowerCase().includes(q) || s.name.includes(q)
+  ));
+});
+
+function loadSurah(num){
+  content.innerHTML = "Loading surah...";
+  content.style.display="block";
+  allahNamesContainer.style.display="none";
+  if(ttsUtterance) speechSynthesis.cancel();
+  englishPaused = false;
+  arabicAudio.pause();
+  arabicAudio.src = `https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/${num}.mp3`;
+
+  Promise.all([
+    fetch(`https://api.alquran.cloud/v1/surah/${num}`),
+    fetch(`https://api.alquran.cloud/v1/surah/${num}/en.asad`)
+  ])
+  .then(async ([arRes,enRes])=>{
+    const ar = (await arRes.json()).data;
+    const en = (await enRes.json()).data;
+    currentSurah = {arabic: ar, english: en};
+    showSurah();
+  });
+}
+
+function showSurah(){
+  if(!currentSurah) return;
+  const ar = currentSurah.arabic;
+  const en = currentSurah.english;
+  let html = `<h2>${ar.name} — ${en.englishName}</h2>`;
+  ar.ayahs.forEach((ayah,i)=>{
+    const enText = en.ayahs[i]?en.ayahs[i].text:"";
+    html += `
+      <div class="ayah" data-index="${i}">
+        <div class="arabic">${ayah.text} <span>﴿${ayah.numberInSurah}﴾</span></div>
+        <div class="english">${enText}</div>
+      </div>`;
+  });
+  content.innerHTML = html;
+  updateLanguageDisplay();
+}
+
+// Toggle Language
+function updateLanguageDisplay(){
+  document.querySelectorAll(".arabic").forEach(el => el.style.display = currentMode==="arabic"?"block":"none");
+  document.querySelectorAll(".english").forEach(el => el.style.display = currentMode==="english"?"block":"none");
+  if(ttsUtterance) speechSynthesis.cancel();
+  englishPaused = false;
+  clearInterval(highlightInterval);
+}
+
+arabicBtn.onclick = ()=>{ currentMode="arabic"; updateLanguageDisplay(); }
+englishBtn.onclick = ()=>{ currentMode="english"; updateLanguageDisplay(); }
+
+// Arabic Audio
+playArabicBtn.onclick = ()=>{ if(arabicAudio.src) arabicAudio.play(); }
+pauseArabicBtn.onclick = ()=>{ arabicAudio.pause(); }
+
+// English TTS
+function playEnglishTTS(){
+  if(!currentSurah) return;
+  if(englishPaused){ speechSynthesis.resume(); englishPaused=false; return; }
+  if(ttsUtterance) speechSynthesis.cancel();
+
+  const text = Array.from(document.querySelectorAll(".english")).map(e=>e.textContent).join(" ");
+  ttsUtterance = new SpeechSynthesisUtterance(text);
+  ttsUtterance.rate = 0.9;
+  ttsUtterance.lang = "en-US";
+  ttsUtterance.onend = ()=>{ englishPaused=false; clearInterval(highlightInterval); };
+  speechSynthesis.speak(ttsUtterance);
+
+  // Highlight each ayah approximately
+  const ayahs = document.querySelectorAll(".ayah");
+  currentAyahIndex=0;
+  highlightInterval = setInterval(()=>{
+    ayahs.forEach(a=>a.classList.remove("active"));
+    if(currentAyahIndex<ayahs.length){
+      ayahs[currentAyahIndex].classList.add("active");
+      ayahs[currentAyahIndex].scrollIntoView({behavior:"smooth",block:"center"});
+      currentAyahIndex++;
+    } else clearInterval(highlightInterval);
+  },1500);
+}
+
+playEnglishBtn.onclick = ()=>playEnglishTTS();
+pauseEnglishBtn.onclick = ()=>{ 
+  if(speechSynthesis.speaking){ speechSynthesis.pause(); englishPaused=true; clearInterval(highlightInterval); }
+};
+
+// 99 Names of Allah
+const allahNames = [
+  {arabic: "الله", english: "Allah"},
+  {arabic: "الرحمن", english: "The Most Merciful"},
+  {arabic: "الرحيم", english: "The Most Compassionate"},
+  {arabic: "الملك", english: "The King"},
+  {arabic: "القدوس", english: "The Most Holy"},
+  {arabic: "السلام", english: "The Source of Peace"},
+  {arabic: "المؤمن", english: "The Guardian of Faith"},
+  {arabic: "المهيمن", english: "The Protector"},
+  {arabic: "العزيز", english: "The Almighty"},
+  {arabic: "الجبار", english: "The Compeller"},
+  {arabic: "المتكبر", english: "The Supreme"},
+  {arabic: "الخالق", english: "The Creator"},
+  {arabic: "البارئ", english: "The Evolver"},
+  {arabic: "المصور", english: "The Fashioner"},
+  {arabic: "الغفار", english: "The All-Forgiving"},
+  {arabic: "القهار", english: "The All-Subduer"},
+  {arabic: "الوهاب", english: "The Supreme Bestower"},
+  {arabic: "الرزاق", english: "The Provider"},
+  {arabic: "الفتاح", english: "The Opener"},
+  {arabic: "العليم", english: "The All-Knowing"},
+  {arabic: "القابض", english: "The Withholder"},
+  {arabic: "الباسط", english: "The Extender"},
+  {arabic: "الخافض", english: "The Abaser"},
+  {arabic: "الرافع", english: "The Exalter"},
+  {arabic: "المعز", english: "The Honourer"},
+  {arabic: "المذل", english: "The Humiliator"},
+  {arabic: "السميع", english: "The All-Hearing"},
+  {arabic: "البصير", english: "The All-Seeing"},
+  {arabic: "الحكم", english: "The Judge"},
+  {arabic: "العدل", english: "The Just"},
+  {arabic: "اللطيف", english: "The Subtle One"},
+  {arabic: "الخبير", english: "The All-Aware"},
+  {arabic: "الحليم", english: "The Forbearing"},
+  {arabic: "العظيم", english: "The Magnificent"},
+  {arabic: "الغفور", english: "The Great Forgiver"},
+  {arabic: "الشكور", english: "The Most Appreciative"},
+  {arabic: "العلي", english: "The Most High"},
+  {arabic: "الكبير", english: "The Most Great"},
+  {arabic: "الحفيظ", english: "The Preserver"},
+  {arabic: "المقيت", english: "The Sustainer"},
+  {arabic: "الحسيب", english: "The Reckoner"},
+  {arabic: "الجليل", english: "The Majestic"},
+  {arabic: "الكريم", english: "The Generous"},
+  {arabic: "الرقيب", english: "The Watchful"},
+  {arabic: "المجيب", english: "The Responsive"},
+  {arabic: "الواسع", english: "The All-Encompassing"},
+  {arabic: "الحكيم", english: "The All-Wise"},
+  {arabic: "الودود", english: "The Most Loving"},
+  {arabic: "المجيد", english: "The Most Glorious"},
+  {arabic: "الباعث", english: "The Resurrector"},
+  {arabic: "الشهيد", english: "The Witness"},
+  {arabic: "الحق", english: "The Truth"},
+  {arabic: "الوكيل", english: "The Trustee"},
+  {arabic: "القوي", english: "The Most Strong"},
+  {arabic: "المتين", english: "The Firm"},
+  {arabic: "الولي", english: "The Guardian"},
+  {arabic: "الحميد", english: "The Praiseworthy"},
+  {arabic: "المحصي", english: "The Appraiser"},
+  {arabic: "المبدئ", english: "The Originator"},
+  {arabic: "المعيد", english: "The Restorer"},
+  {arabic: "المحيي", english: "The Giver of Life"},
+  {arabic: "المميت", english: "The Taker of Life"},
+  {arabic: "الحي", english: "The Ever-Living"},
+  {arabic: "القيوم", english: "The Sustainer of All"},
+  {arabic: "الواجد", english: "The Perceiver"},
+  {arabic: "الماجد", english: "The Illustrious"},
+  {arabic: "الواحد", english: "The One"},
+  {arabic: "الاحد", english: "The Unique"},
+  {arabic: "الصمد", english: "The Eternal"},
+  {arabic: "القادر", english: "The Omnipotent"},
+  {arabic: "المقتدر", english: "The Powerful"},
+  {arabic: "المقدم", english: "The Expediter"},
+  {arabic: "المؤخر", english: "The Delayer"},
+  {arabic: "الأول", english: "The First"},
+  {arabic: "الأخر", english: "The Last"},
+  {arabic: "الظاهر", english: "The Manifest"},
+  {arabic: "الباطن", english: "The Hidden"},
+  {arabic: "الوالي", english: "The Sole Governor"},
+  {arabic: "المتعال", english: "The Self Exalted"},
+  {arabic: "البر", english: "The Source of All Goodness"},
+  {arabic: "التواب", english: "The Accepter of Repentance"},
+  {arabic: "المنتقم", english: "The Avenger"},
+  {arabic: "العفو", english: "The Pardoner"},
+  {arabic: "الرؤوف", english: "The Most Kind"},
+  {arabic: "مالك الملك", english: "The Owner of All"},
+  {arabic: "ذو الجلال و الإكرام", english: "The Lord of Majesty and Bounty"}
+];
+
+function showAllahNames(){
+  content.style.display="none";
+  allahNamesContainer.style.display="block";
+
+  let html = "<h2>أسماء الله الحسنى | 99 Names of Allah</h2><div style='display:flex; flex-wrap:wrap; gap:12px; justify-content:center;'>";
+  allahNames.forEach(n => {
+    html += `<div style='background:#2e86de; color:white; padding:12px; border-radius:8px; width:160px;'>
+      <div style='font-size:22px; direction:rtl'>${n.arabic}</div>
+      <div style='font-size:16px; direction:ltr; color:#fff;'>${n.english}</div>
+    </div>`;
+  });
+  html += "</div>";
+  allahNamesContainer.innerHTML = html;
+}
+
+allahNamesBtn.onclick = showAllahNames;
+</script>
+
+</body>
+</html>
